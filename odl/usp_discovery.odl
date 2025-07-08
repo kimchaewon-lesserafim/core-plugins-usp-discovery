@@ -1,0 +1,30 @@
+#include "mod_sahtrace.odl";
+
+%config {
+    // Application name
+    name = "usp_discovery";
+
+    sahtrace = {
+        type = "syslog"
+    };
+
+    trace-zones = {
+        usp_discovery = 500
+    };
+
+    ubus = {
+        watch-ubus-events = true,
+        register-on-start-event = true
+    };
+
+    backend-dir = [ "/usr/bin/mods/usp", "/usr/bin/mods/amxb" ];
+
+    UseSingleControllerInstance = false;
+    NetModelIntfName = "ip-wan";
+}
+
+import "${name}.so" as "${name}";
+
+%define {
+    entry-point usp_discovery.usp_discovery_main;
+}
