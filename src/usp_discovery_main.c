@@ -59,6 +59,7 @@
 ** POSSIBILITY OF SUCH DAMAGE.
 **
 ****************************************************************************/
+
 #include <amxc/amxc.h>
 #include <amxc/amxc_macros.h>
 #include <amxp/amxp.h>
@@ -71,45 +72,95 @@
 #include <amxo/amxo_save.h>
 #include <stdio.h>
 
-#include <netmodel/common_api.h>
+#include <netmodel/client.h>
 
 #include <debug/sahtrace.h>
 #include <debug/sahtrace_macros.h>
+#include <string.h>
 
 #include "usp_discovery.h"
+#include "event_handler.h"
+#include "obuspa_interface.h"
 
 struct App app;
 
 #define ME "usp_discovery"
 
-int _usp_discovery_main(int reason, amxd_dm_t *dm, amxo_parser_t *parser) {
-  switch (reason) {
-  case 0: // START
-  {
-    int rc = netmodel_initialize();
-    if (!rc) {
-      SAH_TRACEZ_ERROR(ME, "Cannot initialize libnetmodel");
-      exit(1);
+int _usp_discovery_main(int reason, UNUSED amxd_dm_t* dm, UNUSED amxo_parser_t* parser) {
+    switch(reason) {
+    case 0: // START
+        app_init(&app);
+        {
+            int rc = remove_all_controllers();
+            if(rc) {
+                SAH_TRACEZ_ERROR(ME, "Cannot remove existing controllers");
+                exit(1);
+            }
+        }
+        {
+            int rc = netmodel_initialize();
+            if(!rc) {
+                SAH_TRACEZ_ERROR(ME, "Cannot initialize libnetmodel");
+                exit(1);
+            }
+        }
+        {
+            int rc = setup_subscriptions();
+            if(rc) {
+                SAH_TRACEZ_ERROR(ME, "Cannot initialize subscriptions, got %d", rc);
+                exit(1);
+            }
+        }
+        SAH_TRACEZ_NOTICE(ME, "**************************************");
+        SAH_TRACEZ_NOTICE(ME, "*        usp_discovery started       *");
+        SAH_TRACEZ_NOTICE(ME, "**************************************");
+        break;
+    case 1: // STOP
+        remove_all_controllers();
+        netmodel_cleanup();
+        memset(&app, 0, sizeof(struct App));
+        SAH_TRACEZ_NOTICE(ME, "**************************************");
+        SAH_TRACEZ_NOTICE(ME, "*        usp_discovery stopped       *");
+        SAH_TRACEZ_NOTICE(ME, "**************************************");
+        break;
     }
-  }
-    {
-      int rc = setup_subscriptions();
-      if (rc) {
-        SAH_TRACEZ_ERROR(ME, "Cannot initialize subscriptions, got %d", rc);
-        exit(1);
-      }
-    }
-    SAH_TRACEZ_NOTICE(ME, "**************************************");
-    SAH_TRACEZ_NOTICE(ME, "*        usp_discovery started       *");
-    SAH_TRACEZ_NOTICE(ME, "**************************************");
-    break;
-  case 1: // STOP
-    memset(&app, 0, sizeof(struct App));
-    SAH_TRACEZ_NOTICE(ME, "**************************************");
-    SAH_TRACEZ_NOTICE(ME, "*        usp_discovery stopped       *");
-    SAH_TRACEZ_NOTICE(ME, "**************************************");
-    break;
-  }
 
-  return 0;
+    return 0;
+}
+
+void dhcpcontrollerinformation_free(struct DHCPControllerInformation controller) {
+    free(controller.EndpointID);
+    free(controller.URL);
+    free(controller.ProvisioningCode);
+}
+
+static char* strdup_safe(const char* str) {
+    if(!str) {
+        return NULL;
+    }
+    char* str_dup = malloc(strlen(str) + 1);
+    strcpy(str_dup, str);
+    return str_dup;
+}
+
+struct DHCPControllerInformation dhcpcontrollerinformation_clone(struct DHCPControllerInformation controller) {
+    struct DHCPControllerInformation controller_information;
+    controller_information.EndpointID = strdup_safe(controller.EndpointID);
+    controller_information.URL = strdup_safe(controller.URL);
+    controller_information.ProvisioningCode = strdup_safe(controller.ProvisioningCode);
+    controller_information.USPNotifRetryIntervalMultiplier = controller.USPNotifRetryIntervalMultiplier;
+    controller_information.USPNotifRetryMinimumWaitInterval = controller.USPNotifRetryMinimumWaitInterval;
+    return controller_information;
+}
+
+void dhcpstatus_reset(struct DHCPStatus* status) {
+    dhcpcontrollerinformation_free(status->controller_information);
+    memset(status, 0, sizeof(struct DHCPStatus));
+    amxc_string_reset(&status->alias);
+}
+
+void app_init(struct App* application) {
+    memset(application, 0, sizeof(struct App));
+    amxc_string_init(&application->dhcpv4_status.alias, PATH_BUFFER_SIZE);
+    amxc_string_init(&application->dhcpv4_status.alias, PATH_BUFFER_SIZE);
 }

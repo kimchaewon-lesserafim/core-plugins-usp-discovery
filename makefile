@@ -21,6 +21,7 @@ endef
 # targets
 all:
 	$(MAKE) -C src all
+	$(MAKE) -C odl all
 
 clean:
 	$(MAKE) -C src clean
@@ -30,7 +31,9 @@ install: all
 	$(INSTALL) -d -m 0755 $(DEST)/etc/amx/$(COMPONENT)
 	$(INSTALL) -d -m 0755 $(DEST)/etc/amx/$(COMPONENT)/extensions
 	$(foreach odl,$(wildcard odl/*.odl), $(INSTALL) -D -p -m 0644 $(odl) $(DEST)/etc/amx/$(COMPONENT)/;)
+	$(foreach odl,$(wildcard odl/*.odl.uc), $(INSTALL) -D -p -m 0644 $(odl) $(DEST)/etc/amx/$(COMPONENT)/;)
 	$(foreach odl,$(wildcard odl/*/*.odl), $(INSTALL) -D -p -m 0644 $(odl) $(DEST)/etc/amx/$(COMPONENT)/extensions/;)
+	$(foreach odl,$(wildcard odl/*/*.odl.uc), $(INSTALL) -D -p -m 0644 $(odl) $(DEST)/etc/amx/$(COMPONENT)/extensions/;)
 	$(INSTALL) -D -p -m 0644 output/$(MACHINE)/object/$(COMPONENT).so $(DEST)/usr/lib/amx/$(COMPONENT)/$(COMPONENT).so
 	$(INSTALL) -d -m 0755 $(DEST)$(BINDIR)
 	ln -sfr $(DEST)$(BINDIR)/amxrt $(DEST)$(BINDIR)/$(COMPONENT)
@@ -53,8 +56,6 @@ changelog:
 	$(call create_changelog)
 
 doc:
-	$(MAKE) -C doc doc
-
 	$(eval ODLFILES += $(wildcard odl/*.odl))
 	$(eval ODLFILES += $(wildcard odl/*/*.odl))
 

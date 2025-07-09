@@ -1,91 +1,287 @@
+/****************************************************************************
+**
+** SPDX-License-Identifier: BSD-2-Clause-Patent
+**
+** SPDX-FileCopyrightText: Copyright (c) 2025 Inango
+**
+** Redistribution and use in source and binary forms, with or
+** without modification, are permitted provided that the following
+** conditions are met:
+**
+** 1. Redistributions of source code must retain the above copyright
+** notice, this list of conditions and the following disclaimer.
+**
+** 2. Redistributions in binary form must reproduce the above
+** copyright notice, this list of conditions and the following
+** disclaimer in the documentation and/or other materials provided
+** with the distribution.
+**
+** Subject to the terms and conditions of this license, each
+** copyright holder and contributor hereby grants to those receiving
+** rights under this license a perpetual, worldwide, non-exclusive,
+** no-charge, royalty-free, irrevocable (except for failure to
+** satisfy the conditions of this license) patent license to make,
+** have made, use, offer to sell, sell, import, and otherwise
+** transfer this software, where such license applies only to those
+** patent claims, already acquired or hereafter acquired, licensable
+** by such copyright holder or contributor that are necessarily
+** infringed by:
+**
+** (a) their Contribution(s) (the licensed copyrights of copyright
+** holders and non-copyrightable additions of contributors, in
+** source or binary form) alone; or
+**
+** (b) combination of their Contribution(s) with the work of
+** authorship to which such Contribution(s) was added by such
+** copyright holder or contributor, if, at the time the Contribution
+** is added, such addition causes such combination to be necessarily
+** infringed. The patent license shall not apply to any other
+** combinations which include the Contribution.
+**
+** Except as expressly stated above, no rights or licenses from any
+** copyright holder or contributor is granted under this license,
+** whether expressly, by implication, estoppel or otherwise.
+**
+** DISCLAIMER
+**
+** THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+** CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+** INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+** MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+** DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR
+** CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+** SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+** LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
+** USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED
+** AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+** LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+** ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+** POSSIBILITY OF SUCH DAMAGE.
+**
+****************************************************************************/
+
 #include <amxc/amxc.h>
 #include <amxc/amxc_macros.h>
 #include <amxp/amxp.h>
 #include <amxd/amxd_types.h>
 #include <amxd/amxd_dm.h>
 #include <amxb/amxb.h>
-
+#include <amxrt/amxrt.h>
 #include <netmodel/common_api.h>
-
 #include <debug/sahtrace.h>
 #include <debug/sahtrace_macros.h>
+#include <string.h>
 
 #include "event_handler.h"
 #include "usp_discovery.h"
+#include "obuspa_interface.h"
 
 #define ME "usp_discovery"
 
-int setup_subscriptions() {
-  int rc = 1;
-  {
-    amxb_bus_ctx_t *ctx = amxb_be_who_has("DHCPv4Client.");
-    when_null_trace(ctx, exit, ERROR,
-                    "Cannot get bus context for DHCPv4 client");
-    amxd_status_t status = amxb_subscribe(
-        ctx, "DHCPv4Client.Client.wan.ReqOption.[Tag == 125].",
-        "notification in ['dm:object-changed']", option_125_changed, NULL);
-    when_failed_trace(status, exit, ERROR,
-                      "Cannot subscribe to 125 DHCPv4 option");
-  }
-  rc = 2;
-  {
-    amxb_bus_ctx_t *ctx = amxb_be_who_has("DHCPv6Client.");
-    when_null_trace(ctx, exit, ERROR,
-                    "Cannot get bus context for DHCPv6 client");
-    amxd_status_t status = amxb_subscribe(
-        ctx, "DHCPv6Client.Client.wan.ReceivedOption.[Tag == 17].",
-        "notification in ['dm:object-changed']", option_17_changed, NULL);
-    when_failed_trace(status, exit, ERROR,
-                      "Cannot subscribe to 17 DHCPv6 option");
-  }
-  rc = 0;
-exit:
-  return rc;
-}
+netmodel_query_t* option_125_subscription;
+netmodel_query_t* option_17_subscription;
 
-static struct DHCPControllerInformation parse_option_125() {
-    amxc_var_t *dhcpv4_option_125 =
-      netmodel_getDHCPOption("ip-wan", "req", 125, "down");
-  SAH_TRACEZ_INFO(ME, "Option 125 is: %s",
-                  amxc_var_dyncast(cstring_t, dhcpv4_option_125));
-  amxc_var_t *data = GETP_ARG(dhcpv4_option_125, "0.Data");
-  struct DHCPControllerInformation dhcp_controller_info;
-  memset(&dhcp_controller_info, 0, sizeof(struct DHCPControllerInformation));
-  amxc_var_for_each(var, data) {
-    uint32_t code = GET_UINT32(var, "Code");
-    const char *data = GET_CHAR(var, "Data");
-    SAH_TRACEZ_INFO(ME, "Suboption %us: %s", code, data);
-    switch(code) {
-      case 25:
-        dhcp_controller_info.URL = amxc_var_dyncast(cstring_t, var);
-        break;
-      case 26:
-        dhcp_controller_info.ProvisioningCode = amxc_var_dyncast(cstring_t, var);
-        break;
-      case 27:
-        dhcp_controller_info.USPNotifRetryMinimumWaitInterval = amxc_var_dyncast(cstring_t, var);
-        break;
-      case 28:
-        dhcp_controller_info.USPNotifRetryIntervalMultiplier = amxc_var_dyncast(cstring_t, var);
-        break;
-      case 29:
-        dhcp_controller_info.EndpointID = amxc_var_dyncast(cstring_t, var);
-        break;
+int setup_subscriptions(void) {
+    int rc = -1;
+    {
+        amxc_var_t parameters;
+        amxc_var_init(&parameters);
+        amxc_var_set_type(&parameters, AMXC_VAR_ID_HTABLE);
+        amxc_var_add_key(cstring_t, &parameters, "type", "req");
+        amxc_var_add_key(uint16_t, &parameters, "tag", 125);
+        amxc_var_add_key(cstring_t, &parameters, "traverse",
+                         netmodel_traverse_down);
+
+        option_125_subscription = netmodel_openQuery(
+            GET_CHAR(amxrt_get_config(), NETMODEL_INTF), ME, "getDHCPOption",
+            &parameters, option_125_changed, NULL);
+        amxc_var_clean(&parameters);
+        when_null_trace(option_125_subscription, exit, ERROR,
+                        "Cannot subscribe to 125 DHCPv4 option");
     }
-  }
-  return dhcp_controller_info;
-}
-void option_125_changed(const char *const event_name,
-                        const amxc_var_t *const event_data, void *const priv) {
-  SAH_TRACEZ_NOTICE(ME, "Option 125 changed");
-  amxc_var_t *dhcpv4_option_125 = netmodel_getDHCPOption("ip-wan", "req", 125, "down");
-  SAH_TRACEZ_INFO(ME, "Option 125 is: %s",
-                  amxc_var_dyncast(cstring_t, dhcpv4_option_125));
-  struct DHCPControllerInformation parsed_option = parse_option_125();
-  
+    {
+        amxc_var_t parameters;
+        amxc_var_init(&parameters);
+        amxc_var_set_type(&parameters, AMXC_VAR_ID_HTABLE);
+        amxc_var_add_key(cstring_t, &parameters, "type", "req6");
+        amxc_var_add_key(uint16_t, &parameters, "tag", 17);
+        amxc_var_add_key(cstring_t, &parameters, "traverse",
+                         netmodel_traverse_down);
+
+        option_17_subscription = netmodel_openQuery(
+            GET_CHAR(amxrt_get_config(), NETMODEL_INTF), ME, "getDHCPOption",
+            &parameters, option_17_changed, NULL);
+        amxc_var_clean(&parameters);
+        when_null_trace(option_125_subscription, exit, ERROR,
+                        "Cannot subscribe to 17 DHCPv7 option");
+    }
+    rc = 0;
+exit:
+    return rc;
 }
 
-void option_17_changed(const char *const event_name,
-                       const amxc_var_t *const event_data, void *const priv) {
-  SAH_TRACEZ_NOTICE(ME, "Option 17 changed");
+static int parse_netmodel_dhcp_option(amxc_var_t* option, struct DHCPControllerInformation* dhcp_controller_info) {
+    int rc = -1;
+    when_null_trace(option, exit, WARNING, "Cannot parse NULL data");
+    memset(dhcp_controller_info, 0, sizeof(struct DHCPControllerInformation));
+    amxc_var_for_each(var, option) {
+        uint32_t code = GET_UINT32(var, "Code");
+        const char* data = GET_CHAR(var, "Data");
+        SAH_TRACEZ_INFO(ME, "Suboption %us: %s", code, data);
+        switch(code) {
+        case 25:
+            dhcp_controller_info->URL =
+                amxc_var_dyncast(cstring_t, GET_ARG(var, "Data"));
+            break;
+        case 26:
+            dhcp_controller_info->ProvisioningCode =
+                amxc_var_dyncast(cstring_t, GET_ARG(var, "Data"));
+            break;
+        case 27:
+            dhcp_controller_info->USPNotifRetryMinimumWaitInterval =
+                amxc_var_dyncast(uint16_t, GET_ARG(var, "Data"));
+            break;
+        case 28:
+            dhcp_controller_info->USPNotifRetryIntervalMultiplier =
+                amxc_var_dyncast(uint16_t, GET_ARG(var, "Data"));
+            break;
+        case 29:
+            dhcp_controller_info->EndpointID =
+                amxc_var_dyncast(cstring_t, GET_ARG(var, "Data"));
+            break;
+        }
+    }
+    rc = 0;
+exit:
+    return rc;
+}
+
+static int parse_dhcp_option(const amxc_var_t* option, struct DHCPControllerInformation* dhcp_controller_info) {
+    if(!option) {
+        return -1;
+    }
+    amxc_var_t* data = GETP_ARG(option, "0.Data");
+    if(!data) {
+        memset(dhcp_controller_info, 0, sizeof(struct DHCPControllerInformation));
+        return 0;
+    }
+    return parse_netmodel_dhcp_option(data, dhcp_controller_info);
+}
+
+enum DHCPType { DHCPv4, DHCPv6 };
+
+static struct DHCPStatus* get_dhcpstatus(enum DHCPType dhcp_type) {
+    switch(dhcp_type) {
+    case DHCPv4:
+        return &app.dhcpv4_status;
+    case DHCPv6:
+        return &app.dhcpv6_status;
+    }
+    return NULL;
+}
+
+static amxc_string_t* get_configured_controller(enum DHCPType dhcp_type) {
+    switch(dhcp_type) {
+    case DHCPv4:
+        return &app.dhcpv4_status.alias;
+    case DHCPv6:
+        return &app.dhcpv6_status.alias;
+    }
+    return NULL;
+}
+
+static int configure_controller(struct DHCPControllerInformation* parsed_option, enum DHCPType dhcp_type);
+
+static int remove_dhcp_configured_controller(enum DHCPType dhcp_type) {
+    int rc = -1;
+    // if DHCPv4 and DHCPv6 configure the same controller (e.g. with the same EndpointID)
+    // only reconfiguration to another DHCP (e.g. dhcpv4 -> dhcpv6 and dhcpv6 -> dhcpv4) is needed
+    // and not actual removal
+    if(!strcmp(amxc_string_get(&app.dhcpv4_status.alias, 0), amxc_string_get(&app.dhcpv6_status.alias, 0))) {
+        // if current controller is in use, and the endpoint id is the same
+        // as other dhcp-configured controller, reconfigure to that another
+        // controller
+        if(get_dhcpstatus(dhcp_type)->in_use) {
+            struct DHCPControllerInformation controller_information;
+            enum DHCPType configuring_dhcp_type;
+            switch(dhcp_type) {
+            case DHCPv4:
+                controller_information = dhcpcontrollerinformation_clone(app.dhcpv6_status.controller_information);
+                configuring_dhcp_type = DHCPv6;
+                break;
+            case DHCPv6:
+                controller_information = dhcpcontrollerinformation_clone(app.dhcpv4_status.controller_information);
+                configuring_dhcp_type = DHCPv4;
+                break;
+            }
+            rc = configure_controller(&controller_information, configuring_dhcp_type);
+            dhcpcontrollerinformation_free(controller_information);
+        }
+        // if the dhcpv4 and dhcpv6 configure different usp controllers
+    } else {
+        when_failed_trace(remove_controller(amxc_string_get(get_configured_controller(dhcp_type), 0)), exit, WARNING, "Cannot remove controller '%s'", amxc_string_get(get_configured_controller(dhcp_type), 0));
+    }
+    rc = 0;
+    dhcpstatus_reset(get_dhcpstatus(dhcp_type));
+exit:
+    return rc;
+}
+
+static int configure_controller(struct DHCPControllerInformation* parsed_option, enum DHCPType dhcp_type) {
+    int rc = -1;
+    amxc_string_t alias;
+    amxc_string_init(&alias, PATH_BUFFER_SIZE);
+    // if no EndpointID or URL --- remove the controller
+    if(!parsed_option->EndpointID && !parsed_option->URL) {
+        // if no controller configured --- nothing to do
+        when_true_trace(amxc_string_is_empty(get_configured_controller(dhcp_type)), exit, INFO, "Cannot remove controller: no previous controller was configured");
+        rc = remove_dhcp_configured_controller(dhcp_type);
+
+        goto exit;
+    }
+    // Configure adding DHCP controller
+    if(GET_BOOL(amxrt_get_config(), SINGLE_CONTROLLER_INSTANCE)) {
+        amxc_string_setf(&alias, "usp_discovery");
+    } else {
+        amxc_string_setf(&alias, "usp_discovery_%s", parsed_option->EndpointID);
+    }
+
+    // if DHCP with that type already configured controller --- remove it
+    if(!strcmp(amxc_string_get(&alias, 0), amxc_string_get(get_configured_controller(dhcp_type), 0))) {
+        when_failed_trace(remove_controller(amxc_string_get(get_configured_controller(dhcp_type), 0)), exit, WARNING, "Cannot remove configured controller '%s'", amxc_string_get(get_configured_controller(dhcp_type), 0));
+        dhcpstatus_reset(get_dhcpstatus(dhcp_type));
+    }
+    when_failed_trace(add_or_replace_controller(amxc_string_get(&alias, 0), *parsed_option), exit, WARNING, "Cannot add DHCP controller with '%s'", amxc_string_get(&alias, 0))
+    amxc_string_copy(&get_dhcpstatus(dhcp_type)->alias, &alias);
+    dhcpcontrollerinformation_free(get_dhcpstatus(dhcp_type)->controller_information);
+    get_dhcpstatus(dhcp_type)->controller_information = *parsed_option;
+    get_dhcpstatus(dhcp_type)->in_use = true;
+    memset(parsed_option, 0, sizeof(struct DHCPControllerInformation));
+
+    rc = 0;
+exit:
+    amxc_string_clean(&alias);
+    return rc;
+}
+
+void option_125_changed(UNUSED const char* const sig_name,
+                        const amxc_var_t* const data, UNUSED void* const priv) {
+    struct DHCPControllerInformation parsed_option;
+    if(parse_dhcp_option(data, &parsed_option)) {
+        SAH_TRACEZ_WARNING(ME, "Cannot parse DHCP option 125");
+        return;
+    }
+    configure_controller(&parsed_option, DHCPv4);
+    dhcpcontrollerinformation_free(parsed_option);
+}
+
+void option_17_changed(UNUSED const char* const sig_name,
+                       const amxc_var_t* const data, UNUSED void* const priv) {
+    struct DHCPControllerInformation parsed_option;
+    if(parse_dhcp_option(data, &parsed_option)) {
+        SAH_TRACEZ_WARNING(ME, "Cannot parse DHCP option 17");
+        return;
+    }
+    configure_controller(&parsed_option, DHCPv6);
+    dhcpcontrollerinformation_free(parsed_option);
 }
