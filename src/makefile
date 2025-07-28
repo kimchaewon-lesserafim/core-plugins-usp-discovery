@@ -24,13 +24,24 @@ CFLAGS += -Werror -Wall -Wextra \
           -Wpedantic -Wmissing-declarations -Wno-attributes \
           -Wno-format-nonliteral \
           -fPIC -g3 $(addprefix -I ,$(INCDIRS)) \
-          -DSAHTRACES_ENABLED -DSAHTRACES_LEVEL_DEFAULT=500
+          -DSAHTRACES_ENABLED -DSAHTRACES_LEVEL_DEFAULT=500 -O0 -g3
+
+CFLAGS += -DIGNORE_STACK_REFERENCE
 
 ifeq ($(CC_NAME),g++)
     CFLAGS += -std=c++2a
 else
     CFLAGS += -Wstrict-prototypes -Wold-style-definition -Wnested-externs -std=c11
 endif
+
+ifeq ($(strip $(CONFIG_USP_DISCOVERY_SUPPORT_MQTT_MTP)),y)
+    CFLAGS += -DSUPPORT_MQTT_MTP
+endif
+
+ifeq ($(strip $(CONFIG_USP_DISCOVERY_SUPPORT_STOMP_MTP)),y)
+    CFLAGS += -DSUPPORT_STOMP_MTP
+endif
+
 
 LDFLAGS += -shared -fPIC $(STAGING_LIBDIR) \
            -lamxc -lamxp -lamxd -lamxo -lsahtrace -lnetmodel -luriparser

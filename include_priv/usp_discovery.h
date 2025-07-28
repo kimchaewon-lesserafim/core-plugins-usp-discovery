@@ -90,15 +90,20 @@ struct DHCPControllerInformation {
     uint16_t USPNotifRetryIntervalMultiplier;
     char* EndpointID;
 };
-void dhcpcontrollerinformation_free(struct DHCPControllerInformation controller);
-struct DHCPControllerInformation dhcpcontrollerinformation_clone(struct DHCPControllerInformation controller);
+
+void DHCPControllerInformation_free(struct DHCPControllerInformation controller);
+
+struct DHCPControllerInformation DHCPControllerInformation_clone(struct DHCPControllerInformation controller);
+
+bool DHCPControllerInformation_equals(const struct DHCPControllerInformation *info1, const struct DHCPControllerInformation *info2);
 
 struct DHCPStatus {
     struct DHCPControllerInformation controller_information;
     amxc_string_t alias;
     bool in_use;
 };
-void dhcpstatus_reset(struct DHCPStatus* status);
+
+void DHCPStatus_reset(struct DHCPStatus* status);
 
 struct App {
     struct DHCPStatus dhcpv4_status;
@@ -106,6 +111,12 @@ struct App {
 };
 
 void app_init(struct App* app);
+
+enum DHCPType {
+    DHCPv4, 
+    DHCPv6 
+};
+
 int _usp_discovery_main(int reason, UNUSED amxd_dm_t* dm, UNUSED amxo_parser_t* parser);
 
 extern struct App app;

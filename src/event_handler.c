@@ -120,55 +120,74 @@ exit:
     return rc;
 }
 
+enum {
+    URL_SUBOPT = 25,
+    PROV_CODE_SUBOPT = 26,
+    USP_RETRY_SUBOPT = 27,
+    USP_NOTIF_MIN_INTERVAL = 28,
+    USP_NOTIF_INTERVAL_MULTIPLIER = 29
+};
+
+
 static int parse_netmodel_dhcp_option(amxc_var_t* option, struct DHCPControllerInformation* dhcp_controller_info) {
     int rc = -1;
+
     when_null_trace(option, exit, WARNING, "Cannot parse NULL data");
+
     memset(dhcp_controller_info, 0, sizeof(struct DHCPControllerInformation));
+
     amxc_var_for_each(var, option) {
         uint32_t code = GET_UINT32(var, "Code");
         const char* data = GET_CHAR(var, "Data");
+
         SAH_TRACEZ_INFO(ME, "Suboption %us: %s", code, data);
+
         switch(code) {
-        case 25:
+        case URL_SUBOPT:
             dhcp_controller_info->URL =
                 amxc_var_dyncast(cstring_t, GET_ARG(var, "Data"));
             break;
-        case 26:
+        case PROV_CODE_SUBOPT:
             dhcp_controller_info->ProvisioningCode =
                 amxc_var_dyncast(cstring_t, GET_ARG(var, "Data"));
             break;
-        case 27:
+        case USP_RETRY_SUBOPT:
             dhcp_controller_info->USPNotifRetryMinimumWaitInterval =
                 amxc_var_dyncast(uint16_t, GET_ARG(var, "Data"));
             break;
-        case 28:
+        case USP_NOTIF_MIN_INTERVAL:
             dhcp_controller_info->USPNotifRetryIntervalMultiplier =
                 amxc_var_dyncast(uint16_t, GET_ARG(var, "Data"));
             break;
-        case 29:
+        case USP_NOTIF_INTERVAL_MULTIPLIER:
             dhcp_controller_info->EndpointID =
                 amxc_var_dyncast(cstring_t, GET_ARG(var, "Data"));
             break;
         }
     }
+
     rc = 0;
 exit:
     return rc;
 }
 
 static int parse_dhcp_option(const amxc_var_t* option, struct DHCPControllerInformation* dhcp_controller_info) {
-    if(!option) {
-        return -1;
-    }
+    int rc = -1;
+
+    when_null_trace(option, exit, WARNING, "NULL option provided");
+
     amxc_var_t* data = GETP_ARG(option, "0.Data");
     if(!data) {
         memset(dhcp_controller_info, 0, sizeof(struct DHCPControllerInformation));
-        return 0;
+        rc = 0;
+        goto exit;
     }
-    return parse_netmodel_dhcp_option(data, dhcp_controller_info);
-}
 
-enum DHCPType { DHCPv4, DHCPv6 };
+    rc = parse_netmodel_dhcp_option(data, dhcp_controller_info);
+
+    exit:
+    return rc;
+}
 
 static struct DHCPStatus* get_dhcpstatus(enum DHCPType dhcp_type) {
     switch(dhcp_type) {
@@ -190,7 +209,7 @@ static amxc_string_t* get_configured_controller(enum DHCPType dhcp_type) {
     return NULL;
 }
 
-static int configure_controller(struct DHCPControllerInformation* parsed_option, enum DHCPType dhcp_type);
+static int configure_controller(struct DHCPControllerInformation* parsed_option, enum DHCPType dhcp_type, bool force_dhcpv4_priority);
 
 static int remove_dhcp_configured_controller(enum DHCPType dhcp_type) {
     int rc = -1;
@@ -198,7 +217,7 @@ static int remove_dhcp_configured_controller(enum DHCPType dhcp_type) {
     // only reconfiguration to another DHCP (e.g. dhcpv4 -> dhcpv6 and dhcpv6 -> dhcpv4) is needed
     // and not actual removal
     if(!strcmp(amxc_string_get(&app.dhcpv4_status.alias, 0), amxc_string_get(&app.dhcpv6_status.alias, 0))) {
-        // if current controller is in use, and the endpoint id is the same
+        // if the aliases are the same and current controller is in use
         // as other dhcp-configured controller, reconfigure to that another
         // controller
         if(get_dhcpstatus(dhcp_type)->in_use) {
@@ -206,31 +225,30 @@ static int remove_dhcp_configured_controller(enum DHCPType dhcp_type) {
             enum DHCPType configuring_dhcp_type;
             switch(dhcp_type) {
             case DHCPv4:
-                controller_information = dhcpcontrollerinformation_clone(app.dhcpv6_status.controller_information);
+                controller_information = DHCPControllerInformation_clone(app.dhcpv6_status.controller_information);
                 configuring_dhcp_type = DHCPv6;
                 break;
             case DHCPv6:
-                controller_information = dhcpcontrollerinformation_clone(app.dhcpv4_status.controller_information);
+                controller_information = DHCPControllerInformation_clone(app.dhcpv4_status.controller_information);
                 configuring_dhcp_type = DHCPv4;
                 break;
             }
-            rc = configure_controller(&controller_information, configuring_dhcp_type);
-            dhcpcontrollerinformation_free(controller_information);
+            rc = configure_controller(&controller_information, configuring_dhcp_type, true);
+            DHCPControllerInformation_free(controller_information);
         }
         // if the dhcpv4 and dhcpv6 configure different usp controllers
     } else {
         when_failed_trace(remove_controller(amxc_string_get(get_configured_controller(dhcp_type), 0)), exit, WARNING, "Cannot remove controller '%s'", amxc_string_get(get_configured_controller(dhcp_type), 0));
     }
     rc = 0;
-    dhcpstatus_reset(get_dhcpstatus(dhcp_type));
+    DHCPStatus_reset(get_dhcpstatus(dhcp_type));
+
 exit:
     return rc;
 }
 
-static int configure_controller(struct DHCPControllerInformation* parsed_option, enum DHCPType dhcp_type) {
+static int configure_controller(struct DHCPControllerInformation* parsed_option, enum DHCPType dhcp_type, bool force_dhcpv4_priority) {
     int rc = -1;
-    amxc_string_t alias;
-    amxc_string_init(&alias, PATH_BUFFER_SIZE);
     // if no EndpointID or URL --- remove the controller
     if(!parsed_option->EndpointID && !parsed_option->URL) {
         // if no controller configured --- nothing to do
@@ -239,6 +257,8 @@ static int configure_controller(struct DHCPControllerInformation* parsed_option,
 
         goto exit;
     }
+    amxc_string_t alias;
+    amxc_string_init(&alias, PATH_BUFFER_SIZE);
     // Configure adding DHCP controller
     if(GET_BOOL(amxrt_get_config(), SINGLE_CONTROLLER_INSTANCE)) {
         amxc_string_setf(&alias, "usp_discovery");
@@ -246,42 +266,74 @@ static int configure_controller(struct DHCPControllerInformation* parsed_option,
         amxc_string_setf(&alias, "usp_discovery_%s", parsed_option->EndpointID);
     }
 
-    // if DHCP with that type already configured controller --- remove it
-    if(!strcmp(amxc_string_get(&alias, 0), amxc_string_get(get_configured_controller(dhcp_type), 0))) {
-        when_failed_trace(remove_controller(amxc_string_get(get_configured_controller(dhcp_type), 0)), exit, WARNING, "Cannot remove configured controller '%s'", amxc_string_get(get_configured_controller(dhcp_type), 0));
-        dhcpstatus_reset(get_dhcpstatus(dhcp_type));
+    // DHCPv6 have higher priority
+    if(!force_dhcpv4_priority && (dhcp_type == DHCPv4 && !strcmp(amxc_string_get(&alias, 0), amxc_string_get(&app.dhcpv6_status.alias, 0)))) {
+        SAH_TRACEZ_INFO(ME, "DHCPv4 USP Controller is not configured as DHCPv6 have higher priority");
+        goto save_controller_info;
     }
+#ifndef IGNORE_STACK_REFERENCE
+    when_failed_trace(set_stack_preference(dhcp_type), exit, WARNING, "Cannot update 'Internal.DualStackPreference' value to match DHCP type");
+#endif
     when_failed_trace(add_or_replace_controller(amxc_string_get(&alias, 0), *parsed_option), exit, WARNING, "Cannot add DHCP controller with '%s'", amxc_string_get(&alias, 0))
+
+save_controller_info:
     amxc_string_copy(&get_dhcpstatus(dhcp_type)->alias, &alias);
-    dhcpcontrollerinformation_free(get_dhcpstatus(dhcp_type)->controller_information);
+    amxc_string_clean(&alias);
+    DHCPControllerInformation_free(get_dhcpstatus(dhcp_type)->controller_information);
     get_dhcpstatus(dhcp_type)->controller_information = *parsed_option;
     get_dhcpstatus(dhcp_type)->in_use = true;
     memset(parsed_option, 0, sizeof(struct DHCPControllerInformation));
 
     rc = 0;
+
 exit:
-    amxc_string_clean(&alias);
     return rc;
+}
+
+static void configure_controller_if_controller_info_changed(
+    struct DHCPControllerInformation *current_controller_info,
+    struct DHCPControllerInformation *previous_controller_info,
+    enum DHCPType dhcp_type
+) {
+    if(DHCPControllerInformation_equals(current_controller_info, previous_controller_info)) {
+        return;
+    }
+    DHCPControllerInformation_free(*previous_controller_info);
+    *previous_controller_info = DHCPControllerInformation_clone(*current_controller_info);
+    configure_controller(current_controller_info, dhcp_type, false);
 }
 
 void option_125_changed(UNUSED const char* const sig_name,
                         const amxc_var_t* const data, UNUSED void* const priv) {
+    static struct DHCPControllerInformation *previous_parsed_option;
+    if(!previous_parsed_option) {
+        previous_parsed_option = malloc(sizeof(struct DHCPControllerInformation));
+        memset(previous_parsed_option, 0, sizeof(struct DHCPControllerInformation));
+    }
     struct DHCPControllerInformation parsed_option;
+
     if(parse_dhcp_option(data, &parsed_option)) {
         SAH_TRACEZ_WARNING(ME, "Cannot parse DHCP option 125");
         return;
     }
-    configure_controller(&parsed_option, DHCPv4);
-    dhcpcontrollerinformation_free(parsed_option);
+    configure_controller_if_controller_info_changed(&parsed_option, previous_parsed_option, DHCPv4);
+    DHCPControllerInformation_free(parsed_option);
 }
 
 void option_17_changed(UNUSED const char* const sig_name,
                        const amxc_var_t* const data, UNUSED void* const priv) {
+    static struct DHCPControllerInformation *previous_parsed_option;
+    if(!previous_parsed_option) {
+        previous_parsed_option = malloc(sizeof(struct DHCPControllerInformation));
+        memset(previous_parsed_option, 0, sizeof(struct DHCPControllerInformation));
+    }
+
     struct DHCPControllerInformation parsed_option;
+
     if(parse_dhcp_option(data, &parsed_option)) {
         SAH_TRACEZ_WARNING(ME, "Cannot parse DHCP option 17");
         return;
     }
-    configure_controller(&parsed_option, DHCPv6);
-    dhcpcontrollerinformation_free(parsed_option);
+    configure_controller_if_controller_info_changed(&parsed_option, previous_parsed_option, DHCPv6);
+    DHCPControllerInformation_free(parsed_option);
 }

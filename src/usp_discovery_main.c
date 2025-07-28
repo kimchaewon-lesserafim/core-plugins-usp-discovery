@@ -60,6 +60,8 @@
 **
 ****************************************************************************/
 
+#define _POSIX_SOURCE
+
 #include <amxc/amxc.h>
 #include <amxc/amxc_macros.h>
 #include <amxp/amxp.h>
@@ -71,9 +73,7 @@
 #include <amxo/amxo.h>
 #include <amxo/amxo_save.h>
 #include <stdio.h>
-
 #include <netmodel/client.h>
-
 #include <debug/sahtrace.h>
 #include <debug/sahtrace_macros.h>
 #include <string.h>
@@ -128,7 +128,7 @@ int _usp_discovery_main(int reason, UNUSED amxd_dm_t* dm, UNUSED amxo_parser_t* 
     return 0;
 }
 
-void dhcpcontrollerinformation_free(struct DHCPControllerInformation controller) {
+void DHCPControllerInformation_free(struct DHCPControllerInformation controller) {
     free(controller.EndpointID);
     free(controller.URL);
     free(controller.ProvisioningCode);
@@ -138,12 +138,10 @@ static char* strdup_safe(const char* str) {
     if(!str) {
         return NULL;
     }
-    char* str_dup = malloc(strlen(str) + 1);
-    strcpy(str_dup, str);
-    return str_dup;
+    return strdup(str);
 }
 
-struct DHCPControllerInformation dhcpcontrollerinformation_clone(struct DHCPControllerInformation controller) {
+struct DHCPControllerInformation DHCPControllerInformation_clone(struct DHCPControllerInformation controller) {
     struct DHCPControllerInformation controller_information;
     controller_information.EndpointID = strdup_safe(controller.EndpointID);
     controller_information.URL = strdup_safe(controller.URL);
@@ -153,8 +151,30 @@ struct DHCPControllerInformation dhcpcontrollerinformation_clone(struct DHCPCont
     return controller_information;
 }
 
-void dhcpstatus_reset(struct DHCPStatus* status) {
-    dhcpcontrollerinformation_free(status->controller_information);
+static bool streq(const char* str1, const char *str2) {
+    if(!str1) {
+        if(!str2) {
+            return true;
+        }
+        return false;
+    }
+    if(!str2) {
+        return false;
+    }
+    return !strcmp(str1, str2);
+}
+
+bool DHCPControllerInformation_equals(const struct DHCPControllerInformation *info1, const struct DHCPControllerInformation *info2) {
+    return streq(info1->URL, info2->URL) &&
+        streq(info1->ProvisioningCode, info2->ProvisioningCode) &&
+        info1->USPNotifRetryIntervalMultiplier == info2->USPNotifRetryIntervalMultiplier &&
+        info1->USPNotifRetryMinimumWaitInterval == info2->USPNotifRetryMinimumWaitInterval &&
+        streq(info1->EndpointID, info2->EndpointID);
+}
+
+
+void DHCPStatus_reset(struct DHCPStatus* status) {
+    DHCPControllerInformation_free(status->controller_information);
     memset(status, 0, sizeof(struct DHCPStatus));
     amxc_string_reset(&status->alias);
 }

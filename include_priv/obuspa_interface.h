@@ -64,14 +64,23 @@
 #define OBUSPA_INTERFACE
 #include "usp_discovery.h"
 
-int add_or_replace_controller(const char* Alias,
-                              struct DHCPControllerInformation controller);
+int add_or_replace_controller(const char* Alias, struct DHCPControllerInformation controller);
+
 int remove_controller(const char* Alias);
+
 int remove_all_controllers(void);
-enum MTP { MQTT,
+
+#ifndef IGNORE_STACK_REFERENCE
+int set_stack_preference(enum DHCPType dhcp_type);
+#endif
+
+enum MTP {
+    MQTT,
+    MQTTS,
     STOMP,
-    UDS,
-    WebSockets,
-    Unknown };
+    WS,
+    WSS,
+    Unknown
+};
 
 #endif
