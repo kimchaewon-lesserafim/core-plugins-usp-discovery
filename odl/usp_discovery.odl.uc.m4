@@ -9,27 +9,25 @@
 %}    
 
 #include "mod_sahtrace.odl";
+#include "global_variables.odl";
 
 %config {
     // Application name
     name = "usp_discovery";
 
     sahtrace = {
-        type = "syslog"
+        type = "syslog",
+        level = "${default_log_level}"
     };
 
     trace-zones = {
-        usp_discovery = 500
+        usp_discovery = "${default_trace_zone_level}"
     };
 
     ubus = {
         watch-ubus-events = true,
         register-on-start-event = true
     };
-
-    backend-dir = [ "/usr/bin/mods/usp", "/usr/bin/mods/amxb" ];
-    backend-order = [ "usp", "ubus" ];
-    usp.requires-device-prefix = false;
 
     NetModelIntfName = "{% (wan_interfaces == 0) ? print("ip-lan") : print("ip-wan") %}";
     UseSingleControllerInstance = false;
