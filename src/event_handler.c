@@ -121,11 +121,11 @@ exit:
 }
 
 enum {
-    URL_SUBOPT = 25,
-    PROV_CODE_SUBOPT = 26,
-    USP_RETRY_SUBOPT = 27,
-    USP_NOTIF_MIN_INTERVAL = 28,
-    USP_NOTIF_INTERVAL_MULTIPLIER = 29
+    DHCP_SUBOPT_URL = 25,
+    DHCP_SUBOPT_PROV_CODE = 26,
+    DHCP_SUBOPT_USP_RETRY = 27,
+    DHCP_SUBOPT_USP_NOTIF_MIN_INTERVAL = 28,
+    DHCP_SUBOPT_USP_NOTIF_INTERVAL_MULTIPLIER = 29
 };
 
 
@@ -143,23 +143,23 @@ static int parse_netmodel_dhcp_option(amxc_var_t* option, struct DHCPControllerI
         SAH_TRACEZ_INFO(ME, "Suboption %us: %s", code, data);
 
         switch(code) {
-        case URL_SUBOPT:
+        case DHCP_SUBOPT_URL:
             dhcp_controller_info->URL =
                 amxc_var_dyncast(cstring_t, GET_ARG(var, "Data"));
             break;
-        case PROV_CODE_SUBOPT:
+        case DHCP_SUBOPT_PROV_CODE:
             dhcp_controller_info->ProvisioningCode =
                 amxc_var_dyncast(cstring_t, GET_ARG(var, "Data"));
             break;
-        case USP_RETRY_SUBOPT:
+        case DHCP_SUBOPT_USP_RETRY:
             dhcp_controller_info->USPNotifRetryMinimumWaitInterval =
                 amxc_var_dyncast(uint16_t, GET_ARG(var, "Data"));
             break;
-        case USP_NOTIF_MIN_INTERVAL:
+        case DHCP_SUBOPT_USP_NOTIF_MIN_INTERVAL:
             dhcp_controller_info->USPNotifRetryIntervalMultiplier =
                 amxc_var_dyncast(uint16_t, GET_ARG(var, "Data"));
             break;
-        case USP_NOTIF_INTERVAL_MULTIPLIER:
+        case DHCP_SUBOPT_USP_NOTIF_INTERVAL_MULTIPLIER:
             dhcp_controller_info->EndpointID =
                 amxc_var_dyncast(cstring_t, GET_ARG(var, "Data"));
             break;
@@ -191,9 +191,9 @@ static int parse_dhcp_option(const amxc_var_t* option, struct DHCPControllerInfo
 
 static struct DHCPStatus* get_dhcpstatus(enum DHCPType dhcp_type) {
     switch(dhcp_type) {
-    case DHCPv4:
+    case DHCPType_DHCPv4:
         return &app.dhcpv4_status;
-    case DHCPv6:
+    case DHCPType_DHCPv6:
         return &app.dhcpv6_status;
     }
     return NULL;
@@ -201,9 +201,9 @@ static struct DHCPStatus* get_dhcpstatus(enum DHCPType dhcp_type) {
 
 static amxc_string_t* get_configured_controller(enum DHCPType dhcp_type) {
     switch(dhcp_type) {
-    case DHCPv4:
+    case DHCPType_DHCPv4:
         return &app.dhcpv4_status.alias;
-    case DHCPv6:
+    case DHCPType_DHCPv6:
         return &app.dhcpv6_status.alias;
     }
     return NULL;
@@ -224,11 +224,11 @@ static int remove_dhcp_configured_controller(enum DHCPType dhcp_type) {
             struct DHCPControllerInformation controller_information;
             enum DHCPType configuring_dhcp_type;
             switch(dhcp_type) {
-            case DHCPv4:
+            case DHCPType_DHCPv4:
                 controller_information = DHCPControllerInformation_clone(app.dhcpv6_status.controller_information);
                 configuring_dhcp_type = DHCPv6;
                 break;
-            case DHCPv6:
+            case DHCPType_DHCPv6:
                 controller_information = DHCPControllerInformation_clone(app.dhcpv4_status.controller_information);
                 configuring_dhcp_type = DHCPv4;
                 break;

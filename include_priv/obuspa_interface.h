@@ -75,12 +75,12 @@ int set_stack_preference(enum DHCPType dhcp_type);
 #endif
 
 enum MTP {
-    MQTT,
-    MQTTS,
-    STOMP,
-    WS,
-    WSS,
-    Unknown
+    MTP_MQTT,
+    MTP_MQTTS,
+    MTP_STOMP,
+    MTP_WS,
+    MTP_WSS,
+    MTP_Unknown
 };
 
 #endif

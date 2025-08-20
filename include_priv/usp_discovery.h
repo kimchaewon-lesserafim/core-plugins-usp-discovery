@@ -113,8 +113,8 @@ struct App {
 void app_init(struct App* app);
 
 enum DHCPType {
-    DHCPv4, 
-    DHCPv6 
+    DHCPType_DHCPv4, 
+    DHCPType_DHCPv6 
 };
 
 int _usp_discovery_main(int reason, UNUSED amxd_dm_t* dm, UNUSED amxo_parser_t* parser);

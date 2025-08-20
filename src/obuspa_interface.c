@@ -156,16 +156,16 @@ struct MTPReference {
 static const char *MTP_to_obuspa_MTP(enum MTP mtp) {
     switch(mtp) {
         #ifdef SUPPORT_MQTT_MTP
-        case MQTT:
-        case MQTTS: 
+        case MTP_MQTT:
+        case MTP_MQTTS: 
             return "MQTT";
         #endif
         #ifdef SUPPORT_STOMP_MTP
-        case STOMP:
+        case MTP_STOMP:
             return "STOMP";
         #endif
-        case WS:
-        case WSS:
+        case MTP_WS:
+        case MTP_WSS:
             return "WebSocket";
         default:
         return "";
@@ -799,7 +799,7 @@ static int remove_instance(amxb_bus_ctx_t* ctx, const char* table_path, const ch
 }
 
 static enum MTP get_mtp_for_controller(amxb_bus_ctx_t* ctx, const char* Alias) {
-    enum MTP mtp = Unknown;
+    enum MTP mtp = MTP_Unknown;
 
     amxc_string_t current_mtp_path;
     amxc_string_init(&current_mtp_path, PATH_BUFFER_SIZE);
@@ -819,16 +819,16 @@ static enum MTP get_mtp_for_controller(amxb_bus_ctx_t* ctx, const char* Alias) {
 
     #ifdef SUPPORT_MQTT_MTP
     if(!strcmp(current_mtp, "MQTT")) {
-        mtp = MQTT;
+        mtp = MTP_MQTT;
     } else 
     #endif
     #ifdef SUPPORT_STOMP_MTP
     if(!strcmp(current_mtp, "STOMP")) {
-        mtp = STOMP;
+        mtp = MTP_STOMP;
     } else
     #endif
     if(!strcmp(current_mtp, "WebSocket")) {
-        mtp = WS;
+        mtp = MTP_WS;
     }
 exit:
     amxc_var_clean(&ret);
@@ -845,18 +845,18 @@ int remove_controller(const char* Alias) {
     const char* mtp_instance_path = NULL;
     switch(mtp) {
     #ifdef SUPPORT_MQTT_MTP
-    case MQTT:
-    case MQTTS:
+    case MTP_MQTT:
+    case MTP_MQTTS:
         mtp_instance_path = "Device.MQTT.Client.";
         break;
     #endif
     #ifdef SUPPORT_STOMP_MTP
-    case STOMP:
+    case MTP_STOMP:
         mtp_instance_path = "Device.STOMP.Connection.";
         break;
     #endif
-    case WS:
-    case WSS:
+    case MTP_WS:
+    case MTP_WSS:
         mtp_instance_path = NULL;
         break;
     default:
@@ -952,7 +952,7 @@ int set_stack_preference(enum DHCPType dhcp_type) {
     amxc_var_t parameters;
     amxc_var_init(&parameters);
     amxc_var_set_type(&parameters, AMXC_VAR_ID_HTABLE);
-    amxc_var_add_key(cstring_t, &parameters, "DualStackPreference", (dhcp_type == DHCPv6) ? "IPv6" : "IPv4");
+    amxc_var_add_key(cstring_t, &parameters, "DualStackPreference", (dhcp_type == DHCPType_DHCPv6) ? "IPv6" : "IPv4");
 
     amxc_var_t ret;
     amxc_var_init(&ret);
