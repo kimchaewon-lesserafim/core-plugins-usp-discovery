@@ -1,0 +1,5 @@
+%config {
+    %global backend-dir = [ "/usr/bin/mods/usp", "/usr/bin/mods/amxb" ];
+    %global backend-order = [ "usp", "ubus" ];
+    %global usp.requires-device-prefix = false;
+}
