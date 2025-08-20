@@ -83,33 +83,110 @@
 #define PATH_BUFFER_SIZE 256
 #define BUS_OPERATION_TIMEOUT 5
 
+/**
+ * DHCP-obtained USP controller information
+ */
 struct DHCPControllerInformation {
+    /**
+     * URL of the controller (contains FULL URI)
+     */
     char* URL;
+
+    /**
+     * Provisioning code of the USP controller
+     */
     char* ProvisioningCode;
+
+    /**
+     * USPNotifRetryMinimumWaitInterval for the USP controller
+     */
     uint16_t USPNotifRetryMinimumWaitInterval;
+
+    /**
+     * USPNotifRetryIntervalMultiplier for the USP controller
+     */
     uint16_t USPNotifRetryIntervalMultiplier;
+
+    /**
+     * EndpointID of the controller
+     */
     char* EndpointID;
 };
 
+/**
+ * Clean internal value of the DHCPControllerInformation struct
+ * 
+ * @param controller the instance to clean
+ */
 void DHCPControllerInformation_free(struct DHCPControllerInformation controller);
 
+/**
+ * Clone DHCPControllerInformation struct
+ * 
+ * @param controller the source for the clone
+ * 
+ * @return copy of the @ref controller instance
+ */
 struct DHCPControllerInformation DHCPControllerInformation_clone(struct DHCPControllerInformation controller);
 
+/**
+ * Whether two DHCPControllerInformation struct instance represent
+ * same USP controller configuration
+ * 
+ * @param info1 first instance
+ * @param info2 second instance
+ * 
+ * @return whether two instances are equal
+ */
 bool DHCPControllerInformation_equals(const struct DHCPControllerInformation *info1, const struct DHCPControllerInformation *info2);
 
+/**
+ * Status of the configured USP controller
+ */
 struct DHCPStatus {
+    /**
+     * USP Controller information
+     */
     struct DHCPControllerInformation controller_information;
+
+    /**
+     * Alias of the USP controller
+     */
     amxc_string_t alias;
+
+    /**
+     * Whether the USP controller is in use
+     */
     bool in_use;
 };
 
+/**
+ * Reset DHCPStatus
+ * 
+ * @param status status to reset
+ */
 void DHCPStatus_reset(struct DHCPStatus* status);
 
+/**
+ * Current running application state
+ */
 struct App {
+    /**
+     * DHCPv4 status of configuration
+     */
     struct DHCPStatus dhcpv4_status;
+
+    /**
+     * DHCPv6 status of configuration
+     */
     struct DHCPStatus dhcpv6_status;
 };
 
+/**
+ * Initialize App isntance
+ * 
+ * @param app app to init
+ */
 void app_init(struct App* app);
 
 enum DHCPType {

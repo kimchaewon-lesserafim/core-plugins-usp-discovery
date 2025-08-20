@@ -129,6 +129,14 @@ enum {
 };
 
 
+/**
+ * Parse DHCP option from netmodel into DHCPControllerInformation
+ * 
+ * @param[in] option option from the netmodel
+ * @param[out] dhcp_controller_info DHCP controller information to fill
+ * 
+ * @return 0 if no error happened
+ */
 static int parse_netmodel_dhcp_option(amxc_var_t* option, struct DHCPControllerInformation* dhcp_controller_info) {
     int rc = -1;
 
@@ -171,6 +179,15 @@ exit:
     return rc;
 }
 
+/**
+ * Prepare DHCP option from netmodel to be parsed
+ * 
+ * @param[in] option option from the netmodel
+ * @param[out] dhcp_controller_info DHCP controller information to fill
+ * 
+ * @return 0 if no error happened
+
+ */
 static int parse_dhcp_option(const amxc_var_t* option, struct DHCPControllerInformation* dhcp_controller_info) {
     int rc = -1;
 
@@ -189,6 +206,13 @@ static int parse_dhcp_option(const amxc_var_t* option, struct DHCPControllerInfo
     return rc;
 }
 
+/**
+ * Get DHCPStatus instance for given DHCP type
+ * 
+ * @param dhcp_type the type of status to give
+ * 
+ * @return DHCPStatus instance
+ */
 static struct DHCPStatus* get_dhcpstatus(enum DHCPType dhcp_type) {
     switch(dhcp_type) {
     case DHCPType_DHCPv4:
@@ -199,6 +223,13 @@ static struct DHCPStatus* get_dhcpstatus(enum DHCPType dhcp_type) {
     return NULL;
 }
 
+/**
+ * Get configured USP controller for given DHCP type
+ * 
+ * @param dhcp_type the type of DHCP controller to give
+ * 
+ * @return configured USP controller information for given DHCP type
+ */
 static amxc_string_t* get_configured_controller(enum DHCPType dhcp_type) {
     switch(dhcp_type) {
     case DHCPType_DHCPv4:
@@ -209,8 +240,24 @@ static amxc_string_t* get_configured_controller(enum DHCPType dhcp_type) {
     return NULL;
 }
 
+/**
+ * Configure USP controller based on provided information from DHCP and DHCP type
+ * 
+ * @param[in] parsed_option parsed DHCP controller information from the DHCP
+ * @param dhcp_type current dhcp_type
+ * @param force_dhcpv4_priority whether DHCPv4 have equal as DHCPv6 priority
+ * 
+ * @return 0 if USP controller was configured successfully
+ */
 static int configure_controller(struct DHCPControllerInformation* parsed_option, enum DHCPType dhcp_type, bool force_dhcpv4_priority);
 
+/**
+ * Remove DHCP-configured USP controller
+ * 
+ * @param dhcp_type type of controller to remove
+ * 
+ * @return 0 if USP controller was removed successfully 
+ */
 static int remove_dhcp_configured_controller(enum DHCPType dhcp_type) {
     int rc = -1;
     // if DHCPv4 and DHCPv6 configure the same controller (e.g. with the same EndpointID)
@@ -226,11 +273,11 @@ static int remove_dhcp_configured_controller(enum DHCPType dhcp_type) {
             switch(dhcp_type) {
             case DHCPType_DHCPv4:
                 controller_information = DHCPControllerInformation_clone(app.dhcpv6_status.controller_information);
-                configuring_dhcp_type = DHCPv6;
+                configuring_dhcp_type = DHCPType_DHCPv6;
                 break;
             case DHCPType_DHCPv6:
                 controller_information = DHCPControllerInformation_clone(app.dhcpv4_status.controller_information);
-                configuring_dhcp_type = DHCPv4;
+                configuring_dhcp_type = DHCPType_DHCPv4;
                 break;
             }
             rc = configure_controller(&controller_information, configuring_dhcp_type, true);
@@ -267,7 +314,7 @@ static int configure_controller(struct DHCPControllerInformation* parsed_option,
     }
 
     // DHCPv6 have higher priority
-    if(!force_dhcpv4_priority && (dhcp_type == DHCPv4 && !strcmp(amxc_string_get(&alias, 0), amxc_string_get(&app.dhcpv6_status.alias, 0)))) {
+    if(!force_dhcpv4_priority && (dhcp_type == DHCPType_DHCPv4 && !strcmp(amxc_string_get(&alias, 0), amxc_string_get(&app.dhcpv6_status.alias, 0)))) {
         SAH_TRACEZ_INFO(ME, "DHCPv4 USP Controller is not configured as DHCPv6 have higher priority");
         goto save_controller_info;
     }
@@ -290,6 +337,13 @@ exit:
     return rc;
 }
 
+/**
+ * Middleware to configure USP controller if DHCP option has changed
+ * 
+ * @param current_controller_info current USP controller config
+ * @param previous_controller_info previous USP controller config
+ * @param dhcp_type current DHCP type
+ */
 static void configure_controller_if_controller_info_changed(
     struct DHCPControllerInformation *current_controller_info,
     struct DHCPControllerInformation *previous_controller_info,
@@ -316,7 +370,7 @@ void option_125_changed(UNUSED const char* const sig_name,
         SAH_TRACEZ_WARNING(ME, "Cannot parse DHCP option 125");
         return;
     }
-    configure_controller_if_controller_info_changed(&parsed_option, previous_parsed_option, DHCPv4);
+    configure_controller_if_controller_info_changed(&parsed_option, previous_parsed_option, DHCPType_DHCPv4);
     DHCPControllerInformation_free(parsed_option);
 }
 
@@ -334,6 +388,6 @@ void option_17_changed(UNUSED const char* const sig_name,
         SAH_TRACEZ_WARNING(ME, "Cannot parse DHCP option 17");
         return;
     }
-    configure_controller_if_controller_info_changed(&parsed_option, previous_parsed_option, DHCPv6);
+    configure_controller_if_controller_info_changed(&parsed_option, previous_parsed_option, DHCPType_DHCPv6);
     DHCPControllerInformation_free(parsed_option);
 }

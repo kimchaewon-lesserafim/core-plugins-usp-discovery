@@ -134,6 +134,13 @@ void DHCPControllerInformation_free(struct DHCPControllerInformation controller)
     free(controller.ProvisioningCode);
 }
 
+/**
+ * Duplicate string, return NULL, if string is NULL
+ * 
+ * @param str the string to duplicate
+ * 
+ * @return copy of the string or NULL if the str is NULL
+ */
 static char* strdup_safe(const char* str) {
     if(!str) {
         return NULL;
@@ -150,7 +157,14 @@ struct DHCPControllerInformation DHCPControllerInformation_clone(struct DHCPCont
     controller_information.USPNotifRetryMinimumWaitInterval = controller.USPNotifRetryMinimumWaitInterval;
     return controller_information;
 }
-
+/**
+ * Checks whether two strings are equal
+ * 
+ * @param[in] str1 first string
+ * @param[in] str2 second string
+ * 
+ * @return whether two strings are equal
+ */
 static bool streq(const char* str1, const char *str2) {
     if(!str1) {
         if(!str2) {

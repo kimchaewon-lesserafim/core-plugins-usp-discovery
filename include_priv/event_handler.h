@@ -63,12 +63,28 @@
 #ifndef EVENT_HANDLER_H
 #define EVENT_HANDLER_H
 #include <amxc/amxc.h>
+#include <amxc/amxc_macros.h>
 
+/**
+ * Setup required NetModel subscriptions
+ * 
+ * @return 0 if no error happened
+ */
 int setup_subscriptions(void);
 
-void option_125_changed(const char* sig_name, const amxc_var_t* data,
-                        void* priv);
+/**
+ * Configure or remove USP controller after DHCPv4 option-125
+ * changed
+ * 
+ * @param data new parsed value of the option-125 from the NetModel
+ */
+void option_125_changed(UNUSED const char* sig_name, const amxc_var_t* data, UNUSED void* priv);
 
-void option_17_changed(const char* sig_name, const amxc_var_t* data,
-                       void* priv);
+/**
+ * Configure or remove USP controller after DHCPv6 option-17
+ * changed
+ * 
+ * @param data new parsed value of the option-17 from the NetModel
+ */
+void option_17_changed(UNUSED const char* sig_name, const amxc_var_t* data, UNUSED void* priv);
 #endif

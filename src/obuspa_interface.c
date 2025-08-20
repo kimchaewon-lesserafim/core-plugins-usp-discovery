@@ -81,6 +81,13 @@
 
 #define ME "usp_discovery"
 
+/**
+ * Get bus context for the given object path
+ * 
+ * @param[in] path to the object
+ * 
+ * @return bus context
+ */
 static amxb_bus_ctx_t* get_bus_context(const char* path) {
     return amxb_be_who_has(path);
 }
@@ -176,7 +183,7 @@ static const char *MTP_to_obuspa_MTP(enum MTP mtp) {
 static struct MTPConnectionInfo new_mtp_connection_info(void) {
     struct MTPConnectionInfo mtp;
     memset(&mtp, 0, sizeof(struct MTPConnectionInfo));
-    mtp.mtp_protocol = Unknown;
+    mtp.mtp_protocol = MTP_Unknown;
 
     return mtp;
 }
@@ -220,9 +227,9 @@ static struct MTPConnectionInfo parse_mtp(UriUriA uri) {
     } else
     #endif
     if(!strcmp(scheme, "ws")) {
-        mtp.mtp_protocol = WS;
+        mtp.mtp_protocol = MTP_WS;
     } else if(!strcmp(scheme, "wss")) {
-        mtp.mtp_protocol = WSS;
+        mtp.mtp_protocol = MTP_WSS;
     }
     free(scheme);
 
@@ -476,19 +483,19 @@ static int add_or_replace_MTP(
     mtp_ref->connection_info = parse_mtp(uri); 
 
     #ifdef SUPPORT_MQTT_MTP
-    if(mtp_ref->connection_info.mtp_protocol == MQTT || mtp_ref->connection_info.mtp_protocol == MQTTS) {
+    if(mtp_ref->connection_info.mtp_protocol == MTP_MQTT || mtp_ref->connection_info.mtp_protocol == MTP_MQTTS) {
         mtp_ref->path = create_or_update_mqtt_mtp(&(mtp_ref->connection_info), Alias, update);
     } else 
     #endif
     #ifdef SUPPORT_STOMP_MTP 
-    if(mtp_ref->connection_info.mtp_protocol == STOMP) {
+    if(mtp_ref->connection_info.mtp_protocol == MTP_STOMP) {
         mtp_ref->path = create_or_update_stomp_mtp(&(mtp_ref->connection_info), Alias, update);
     } else 
     #endif
-    if(mtp_ref->connection_info.mtp_protocol == WS || mtp_ref->connection_info.mtp_protocol == WSS) {
+    if(mtp_ref->connection_info.mtp_protocol == MTP_WS || mtp_ref->connection_info.mtp_protocol == MTP_WSS) {
         mtp_ref->path = NULL;
         rc = 0;
-    } else  if(mtp_ref->connection_info.mtp_protocol == Unknown) {
+    } else  if(mtp_ref->connection_info.mtp_protocol == MTP_Unknown) {
         SAH_TRACEZ_WARNING(ME, "Unknown MTP provided: '%s'", URL);
     } 
     rc = mtp_ref->path ? 0 : rc;
@@ -577,24 +584,24 @@ static amxc_var_t* controller_mtp_parameters(struct MTPReference mtp_ref,
     }
     amxc_var_add_key(cstring_t, parameters, "Protocol", MTP_to_obuspa_MTP(mtp_ref.connection_info.mtp_protocol));
     #ifdef SUPPORT_MQTT_MTP
-    if(mtp_ref.connection_info.mtp_protocol == MQTT || mtp_ref.connection_info.mtp_protocol == MQTTS) {
+    if(mtp_ref.connection_info.mtp_protocol == MTP_MQTT || mtp_ref.connection_info.mtp_protocol == MTP_MQTTS) {
         amxc_var_add_key(cstring_t, parameters, "MQTT.Reference", mtp_ref.path);
         amxc_var_add_key(cstring_t, parameters, "MQTT.Topic",
                          GETP_CHAR(amxrt_get_config(), MQTT_AGENT_REPLY_TOPIC));
     }
     #endif
     #ifdef SUPPORT_STOMP_MTP
-    if(mtp_ref.connection_info.mtp_protocol == STOMP) {
+    if(mtp_ref.connection_info.mtp_protocol == MTP_STOMP) {
         amxc_var_add_key(cstring_t, parameters, "STOMP.Reference", mtp_ref.path);
         amxc_var_add_key(cstring_t, parameters, "STOMP.Destination",
                          GETP_CHAR(amxrt_get_config(), STOMP_AGENT_CONTROLLER_DESTINATION));
     }
     #endif
-    if(mtp_ref.connection_info.mtp_protocol == WS || mtp_ref.connection_info.mtp_protocol == WSS) {
+    if(mtp_ref.connection_info.mtp_protocol == MTP_WS || mtp_ref.connection_info.mtp_protocol == MTP_WSS) {
         amxc_var_add_key(cstring_t, parameters, "WebSocket.Host", mtp_ref.connection_info.host);
         amxc_var_add_key(cstring_t, parameters, "WebSocket.Port", mtp_ref.connection_info.port);
         amxc_var_add_key(cstring_t, parameters, "WebSocket.Path", mtp_ref.connection_info.path);
-        amxc_var_add_key(bool, parameters, "WebSocket.EnableEncryption", (mtp_ref.connection_info.mtp_protocol == WSS));
+        amxc_var_add_key(bool, parameters, "WebSocket.EnableEncryption", (mtp_ref.connection_info.mtp_protocol == MTP_WSS));
     }
 
     return parameters;
@@ -609,7 +616,7 @@ static int add_controller(amxb_bus_ctx_t* ctx, const char* Alias,
     amxc_string_t controller_path;
     amxc_string_init(&controller_path, PATH_BUFFER_SIZE);
     {
-        amxc_var_t* parameters = controller_parameters(controller, Alias, (mtp_ref.connection_info.mtp_protocol != WS && mtp_ref.connection_info.mtp_protocol != WSS), false);
+        amxc_var_t* parameters = controller_parameters(controller, Alias, (mtp_ref.connection_info.mtp_protocol != MTP_WS && mtp_ref.connection_info.mtp_protocol != MTP_WSS), false);
         
         amxc_var_t ret;
         amxc_var_init(&ret);
@@ -645,7 +652,7 @@ static int add_controller(amxb_bus_ctx_t* ctx, const char* Alias,
                           status);
     }
 
-    if(mtp_ref.connection_info.mtp_protocol == WS || mtp_ref.connection_info.mtp_protocol == WSS)  {
+    if(mtp_ref.connection_info.mtp_protocol == MTP_WS || mtp_ref.connection_info.mtp_protocol == MTP_WSS)  {
         set_enable_state(ctx, amxc_string_get(&controller_path, 0), true);
     }
     rc = 0;

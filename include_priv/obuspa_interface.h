@@ -64,16 +64,52 @@
 #define OBUSPA_INTERFACE
 #include "usp_discovery.h"
 
+/**
+ * Add or replace controller in the obuspa, including all the MTP
+ * information for the controller.
+ * 
+ * @param Alias alias of the new controller; if controller with the same alias already
+ * exists in the datamodel, it would be replaced
+ * @param controller the USP controller information from the DHCP
+ * 
+ * @return 0 if no error happened
+ */
 int add_or_replace_controller(const char* Alias, struct DHCPControllerInformation controller);
 
+/**
+ * Remove controller and all the connected MTP objects (if any) from the 
+ * datamodel
+ * 
+ * @param Alias alias of the controller
+ * 
+ * @return 0 if no error happened
+ */
 int remove_controller(const char* Alias);
 
+/**
+ * Remove all USP controllers, configured by usp_discovery
+ * The function removes all USP controllers and connected
+ * MTP objects (if any) if their Alias parameter starts with
+ * the 'usp_discovery' string
+ * 
+ * @return 0 if no error happened
+ */
 int remove_all_controllers(void);
 
 #ifndef IGNORE_STACK_REFERENCE
+/**
+ * Update stack preference to match last configured USP controller
+ * 
+ * @param dhcp_type dhcp type of the last configured USP controller
+ * 
+ * @return 0 if no error happened
+ */
 int set_stack_preference(enum DHCPType dhcp_type);
 #endif
 
+/**
+ * MTP of the USP controller
+ */
 enum MTP {
     MTP_MQTT,
     MTP_MQTTS,
