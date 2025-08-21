@@ -92,6 +92,13 @@ static amxb_bus_ctx_t* get_bus_context(const char* path) {
     return amxb_be_who_has(path);
 }
 
+/**
+ * Convert URI text range to string
+ * 
+ * @param text_range text range of a URI
+ * 
+ * @return string representation of the range
+ */
 static char* uri_text_range_to_string(UriTextRangeA text_range) {
     if(!text_range.first || !text_range.afterLast) {
         return NULL;
@@ -104,6 +111,13 @@ static char* uri_text_range_to_string(UriTextRangeA text_range) {
     return str;
 }
 
+/**
+ * get MTP from the URI
+ * 
+ * @param [in] URL url to get MTP from
+ * 
+ * @return obuspa's representation of the MTP
+ */
 static const char* url_get_obuspa_mtp(const char* URL) {
     const char* mtp = NULL;
     UriUriA uri;
@@ -130,6 +144,13 @@ exit:
     return mtp;
 }
 
+/**
+ * Collect URI path into single string
+ * 
+ * @param path_head head of the URI path linked list
+ * 
+ * @return string representation of the URI path
+ */
 static char *collect_uri_path_to_string(UriPathSegmentA *path_head) {
     amxc_string_t path;
     amxc_string_init(&path, PATH_BUFFER_SIZE);
@@ -145,21 +166,63 @@ static char *collect_uri_path_to_string(UriPathSegmentA *path_head) {
     return path_cstring;
 }
 
-
+/**
+ * MTP connection representation
+ */
 struct MTPConnectionInfo {
+    /**
+     * MTP protocol for connection
+     */
     enum MTP mtp_protocol;
+
+    /**
+     * Host to connect to
+     */
     char* host;
+
+    /**
+     * Port to connect
+     */
     char* port;
+
+    /**
+     * Path for connection (used in WebSocket)
+     */
     char* path;
+
+    /**
+     * Username for authentication
+     */
     char* username;
+
+    /**
+     * Password for authentication
+     */
     const char* password;
 };
 
+/**
+ * Structure to represent MTP reference in obuspa datamodel
+ */
 struct MTPReference {
+    /**
+     * Path to MTP instance
+     */
     char* path;
+
+    /**
+     * MTP connection info used to create MTP instance
+     */
     struct MTPConnectionInfo connection_info;
 };
 
+/**
+ * Convert MTP enum to obuspa MTP representation
+ * 
+ * @param mtp MTP to convert to
+ * 
+ * @return obuspa MTP representation, or empty string if cannot convert
+ */
 static const char *MTP_to_obuspa_MTP(enum MTP mtp) {
     switch(mtp) {
         #ifdef SUPPORT_MQTT_MTP
@@ -179,7 +242,11 @@ static const char *MTP_to_obuspa_MTP(enum MTP mtp) {
     }
 }
 
-
+/**
+ * Create new instance of MTPConnectionInfo
+ * 
+ * @return instance of MTPConnectionInfo
+ */
 static struct MTPConnectionInfo new_mtp_connection_info(void) {
     struct MTPConnectionInfo mtp;
     memset(&mtp, 0, sizeof(struct MTPConnectionInfo));
@@ -187,6 +254,12 @@ static struct MTPConnectionInfo new_mtp_connection_info(void) {
 
     return mtp;
 }
+
+/**
+ * Free instance of MTPConnectionInfo
+ * 
+ * @param[in] mtp MTPConnectionInfo to clean
+ */
 static void free_mtp_connection_info(struct MTPConnectionInfo mtp) {
     free(mtp.host);
     free(mtp.port);
@@ -194,6 +267,13 @@ static void free_mtp_connection_info(struct MTPConnectionInfo mtp) {
     free(mtp.username);
 }
 
+/**
+ * Parse URI into MTPConnectionInfo struct
+ * 
+ * @param uri URI to parse
+ * 
+ * @return instance MTPConnectionInfo to represent MTP connection
+ */
 static struct MTPConnectionInfo parse_mtp(UriUriA uri) {
     struct MTPConnectionInfo mtp = new_mtp_connection_info();
 
@@ -216,14 +296,14 @@ static struct MTPConnectionInfo parse_mtp(UriUriA uri) {
 
     #ifdef SUPPORT_MQTT_MTP
     if(!strcmp(scheme, "mqtt")) {
-        mtp.mtp_protocol = MQTT;
+        mtp.mtp_protocol = MTP_MQTT;
     } else if(!strcmp(scheme, "mqtts")) {
-        mtp.mtp_protocol = MQTTS;
+        mtp.mtp_protocol = MTP_MQTTS;
     } else 
     #endif
     #ifdef SUPPORT_STOMP_MTP 
     if(!strcmp(scheme, "stomp")) {
-        mtp.mtp_protocol = STOMP;
+        mtp.mtp_protocol = MTP_STOMP;
     } else
     #endif
     if(!strcmp(scheme, "ws")) {
@@ -237,6 +317,17 @@ static struct MTPConnectionInfo parse_mtp(UriUriA uri) {
 }
 
 #ifdef SUPPORT_MQTT_MTP
+
+/**
+ * Create a parameters for creating/updating Device.MQTT.Client.
+ * instance from the MTPConnectionInfo struct
+ * 
+ * @param[in] mtp_connection_info MTP connection
+ * @param[in] Alias alias for the instances
+ * @param update whether it is creation or update
+ * 
+ * @return parameters for creating or updating Device.MQTT.Client.
+ */
 static amxc_var_t* mqtt_mtp_parameters(const struct MTPConnectionInfo *mtp_connection_info, const char* Alias,
                                        bool update) {
     amxc_var_t* parameters = NULL;
@@ -253,7 +344,7 @@ static amxc_var_t* mqtt_mtp_parameters(const struct MTPConnectionInfo *mtp_conne
     if(mtp_connection_info->password) {
         amxc_var_add_key(cstring_t, parameters, "Password", mtp_connection_info->password);
     }
-    amxc_var_add_key(cstring_t, parameters, "TransportProtocol", (mtp_connection_info->mtp_protocol == MQTT) ? "TCP/IP" : "TLS");
+    amxc_var_add_key(cstring_t, parameters, "TransportProtocol", (mtp_connection_info->mtp_protocol == MTP_MQTT) ? "TCP/IP" : "TLS");
     if(!update) {
         amxc_var_add_key(cstring_t, parameters, "Alias", Alias);
     }
@@ -261,6 +352,16 @@ static amxc_var_t* mqtt_mtp_parameters(const struct MTPConnectionInfo *mtp_conne
 
     return parameters;
 }
+
+/**
+ * Create or update MQTT MTP instance Device.MQTT.Client.
+ * 
+ * @param[in] mtp_connection_info MTP connection
+ * @param[in] Alias alias for the instances
+ * @param update whether it is creation or update
+ * 
+ * @return path to created/updated instance or NULL if error
+ */
 static char* create_or_update_mqtt_mtp(const struct MTPConnectionInfo *mtp_connection_info, const char* Alias,
                                        bool update) {
     char* mtp_ref = NULL;
@@ -351,6 +452,16 @@ exit:
 
 #ifdef SUPPORT_STOMP_MTP
 
+/**
+ * Create a parameters for creating/updating Device.STOMP.Connection.
+ * instance from the MTPConnectionInfo struct
+ * 
+ * @param[in] mtp_connection_info MTP connection
+ * @param[in] Alias alias for the instances
+ * @param update whether it is creation or update
+ * 
+ * @return parameters for creating or updating Device.STOMP.Connection.
+ */
 static amxc_var_t* stomp_mtp_parameters(const struct MTPConnectionInfo *mtp_connection_info, const char* Alias,
                                         bool update) {
     amxc_var_t* parameters = NULL;
@@ -378,6 +489,15 @@ static amxc_var_t* stomp_mtp_parameters(const struct MTPConnectionInfo *mtp_conn
     return parameters;
 }
 
+/**
+ * Create or update MQTT MTP instance Device.STOMP.Connection.
+ * 
+ * @param[in] mtp_connection_info MTP connection
+ * @param[in] Alias alias for the instances
+ * @param update whether it is creation or update
+ * 
+ * @return path to created/updated instance or NULL if error
+ */
 static char* create_or_update_stomp_mtp(const struct MTPConnectionInfo *mtp_connection_info, const char* Alias,
                                         bool update) {
     char* mtp_ref = NULL;
@@ -459,6 +579,16 @@ exit:
 
 #endif 
 
+/**
+ * Add or replace MTP instance
+ * 
+ * @param[in] Alias alias for created instance
+ * @param[in] URL URI to connect to MTP
+ * @param[in/out] mtp_ref MTPReference to fill
+ * @param update whether it is update
+ * 
+ * @return 0 if no error happened
+ */
 static int add_or_replace_MTP(
     #if !defined(SUPPORT_MQTT_MTP) && !defined(SUPPORT_STOMP_MTP)
         UNUSED
@@ -504,6 +634,15 @@ static int add_or_replace_MTP(
     return rc;
 }
 
+/**
+ * Find path to USP controller path, indexed by instances
+ * using Alias to search in Device.LocalAgent.Controller
+ * 
+ * @param[in] ctx bus context to search in
+ * @param[in] Alias to find controller
+ * 
+ * @return USP Controller path with instance as identifiers, or NULL if controller cannot be found
+ */
 static char* find_controller_path(amxb_bus_ctx_t* ctx, const char* Alias) {
     amxc_string_t controller_path;
     amxc_string_init(&controller_path, PATH_BUFFER_SIZE);
@@ -521,8 +660,17 @@ static char* find_controller_path(amxb_bus_ctx_t* ctx, const char* Alias) {
     return result;
 }
 
-static amxc_var_t*
-controller_parameters(struct DHCPControllerInformation controller, const char* Alias, bool enable, bool update) {
+/**
+ * Get parameters to create/update instance of Device.LocalAgent.Controller.
+ * 
+ * @param[in] controller information about the controller
+ * @param[in] Alias alias to use in the new instance
+ * @param enable whether to enable new instance
+ * @param update whether it is update
+ * 
+ * @return list of parameters
+ */
+static amxc_var_t* controller_parameters(struct DHCPControllerInformation controller, const char* Alias, bool enable, bool update) {
     amxc_var_t* parameters = NULL;
     amxc_var_new(&parameters);
     amxc_var_set_type(parameters, AMXC_VAR_ID_HTABLE);
@@ -548,6 +696,15 @@ controller_parameters(struct DHCPControllerInformation controller, const char* A
     return parameters;
 }
 
+/**
+ * Set state of the 'Enable' parameter in the object
+ * 
+ * @param[in] ctx bus context to use
+ * @param[in] path path to the object
+ * @param enable value for the 'Enable' param
+ * 
+ * @return 0 if no error happened
+ */
 static int set_enable_state(amxb_bus_ctx_t* ctx,
                             const char* path, bool enable) {
     int rc = -1;
@@ -572,6 +729,15 @@ exit:
     return rc;
 }
 
+/**
+ * Get the parameters for Device.LocalAgent.Controller.{i}.MTP.{i}
+ * 
+ * @param[in] mtp_ref MTP reference to use
+ * @param[in] Alias alias to use
+ * @param update whether it is update 
+ * 
+ * @return list of parameters
+ */
 static amxc_var_t* controller_mtp_parameters(struct MTPReference mtp_ref,
                                              const char* Alias, bool update) {
     amxc_var_t* parameters = NULL;
@@ -607,6 +773,16 @@ static amxc_var_t* controller_mtp_parameters(struct MTPReference mtp_ref,
     return parameters;
 }
 
+/**
+ * Add USP controller instance to the Device.LocalAgent.Controller.
+ * 
+ * @param[in] ctx bus context to use
+ * @param[in] Alias alias to use when creating instances
+ * @param controller USP controller information
+ * @param mtp_ref MTP reference for use in Controller instance
+ * 
+ * @return 0 if no error happened
+ */
 static int add_controller(amxb_bus_ctx_t* ctx, const char* Alias,
                           struct DHCPControllerInformation controller,
                           struct MTPReference mtp_ref) {
@@ -662,6 +838,18 @@ exit:
     return rc;
 }
 
+/**
+ * Update USP controller instance identified by Alias in
+ * the Device.LocalAgent.Controller. table
+ * 
+ * @param[in] ctx bus context to use
+ * @param[in] Alias alias to use when creating instances
+ * @param controller USP controller information
+ * @param mtp_ref MTP reference for use in Controller instance
+ * 
+ * @return 0 if no error happened
+
+ */
 static int update_controller(amxb_bus_ctx_t* ctx, const char* Alias,
                              const char* controller_path,
                              struct DHCPControllerInformation controller, struct MTPReference mtp_ref) {
@@ -697,6 +885,15 @@ exit:
     return rc;
 }
 
+/**
+ * Check whether USP controller has change it's MTP
+ * 
+ * @param[in] ctx bus context to use
+ * @param[in] Alias alias for the USP controller to check
+ * @param controller USP Controller information from the DHCP option
+ * 
+ * @return whether USP Controller has changed MTP
+ */
 static bool controller_changed_mtp(amxb_bus_ctx_t* ctx, const char* Alias,
                                    struct DHCPControllerInformation controller) {
     bool rc = false;
@@ -731,6 +928,15 @@ exit:
     amxc_string_clean(&current_mtp_path);
     return rc;
 }
+
+/**
+ * Add or replace USP controller
+ * 
+ * @param[in] Alias alias to use when creating instance
+ * @param controller USP controller information obtained from DHCP
+ * 
+ * @return 0 if no error happened
+ */
 int add_or_replace_controller(const char* Alias,
                               struct DHCPControllerInformation controller) {
     int rc = -1;
@@ -787,6 +993,16 @@ exit:
     return rc;
 }
 
+/**
+ * Remove instance in table using alias as identification
+ * 
+ * @param[in] ctx bus context to use
+ * @param[in] table_path path to table in which search for instance
+ * @param[in] Alias alias of the instance to remove
+ * @param disable_before_removal whether set 'Enable=false' parameter before removing
+ * 
+ * @return 0 if no error happened
+ */
 static int remove_instance(amxb_bus_ctx_t* ctx, const char* table_path, const char* Alias, bool disable_before_removal) {
     amxc_string_t instance_path;
     amxc_string_init(&instance_path, PATH_BUFFER_SIZE);
@@ -805,6 +1021,14 @@ static int remove_instance(amxb_bus_ctx_t* ctx, const char* table_path, const ch
     return status;
 }
 
+/**
+ * Get MTP type used by the USP Controller
+ * 
+ * @param[in] ctx bus context to use
+ * @param[in] Alias alias of the USP controller
+ * 
+ * @return MTP type of the USP controller
+ */
 static enum MTP get_mtp_for_controller(amxb_bus_ctx_t* ctx, const char* Alias) {
     enum MTP mtp = MTP_Unknown;
 
@@ -892,6 +1116,13 @@ exit:
     return rc;
 }
 
+/**
+ * Remove all instances associated with the usp_discovery in table
+ * 
+ * @param[in] table_path path to table to clean
+ * 
+ * @return 0 if no error happened
+ */
 static int remove_all_instances(const char* table_path) {
     int rc = -1;
 
@@ -925,6 +1156,7 @@ clean_ret:
 exit:
     return rc;
 }
+
 int remove_all_controllers(void) {
     int rc = 0;
     const char* tables_to_clean[] = {
